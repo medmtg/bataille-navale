@@ -2,6 +2,7 @@
 #include <string.h>
 #include "jeu.h"
 #include "ia.h"
+#include "sauvegarde.h"
 #include "utils.h"
 
 /* Affiche l'etat de la flotte adverse sans reveler les navires seulement touches. */
@@ -174,7 +175,7 @@ int tour_humain(Partie *p)
         printf("  1. Tirer\n");
         printf("  2. Consulter l'historique des tirs\n");
         printf("  3. Voir ma grille et l'etat des flottes\n");
-        printf("  4. Quitter la partie\n");
+        printf("  4. Sauvegarder et quitter\n");
         choix = lire_entier("Votre choix : ", 1, 4);
 
         if (choix == 1) {
@@ -209,8 +210,14 @@ int tour_humain(Partie *p)
             printf("\n");
             afficher_flotte_adverse(&adversaire->grille);
         } else {
-            if (lire_oui_non("Quitter la partie en cours (o/n) ? ")) {
-                return 0;
+            if (lire_oui_non("Sauvegarder et quitter la partie (o/n) ? ")) {
+                if (sauvegarder_partie(p, FICHIER_SAUVEGARDE)) {
+                    printf("Partie sauvegardee dans %s.\n", FICHIER_SAUVEGARDE);
+                    return 0;
+                }
+                if (lire_oui_non("Quitter quand meme sans sauvegarder (o/n) ? ")) {
+                    return 0;
+                }
             }
         }
     }
@@ -262,13 +269,13 @@ int partie_jouer(Partie *p)
             }
 
             if (!tour_humain(p)) {
-                printf("Partie interrompue.\n");
                 return 0;
             }
         }
 
         if (flotte_detruite(&p->joueurs[adversaire].grille)) {
             afficher_bilan_partie(p, courant);
+            supprimer_sauvegarde(FICHIER_SAUVEGARDE);
             attendre_entree();
             return 1;
         }
@@ -280,6 +287,36 @@ int partie_jouer(Partie *p)
     }
 
     return 1;
+}
+
+NoeudScore *partie_enregistrer_scores(const Partie *p, NoeudScore *classement)
+{
+    int gagnant = flotte_detruite(&p->joueurs[1].grille) ? 0 : 1;
+    int i, victoire, precision;
+    const Joueur *j;
+    Score s;
+
+    printf("\n");
+    for (i = 0; i < 2; i++) {
+        j = &p->joueurs[i];
+        if (!j->est_ia) {
+            victoire = (i == gagnant);
+            precision = (j->nb_tirs > 0) ? (j->nb_touches * 100) / j->nb_tirs : 0;
+
+            strcpy(s.pseudo, j->pseudo);
+            s.nb_tours = j->nb_tirs;
+            s.precision = precision;
+            s.score = calculer_score(victoire, s.nb_tours, s.precision);
+
+            printf("Score enregistre pour %s : %d points (%s, %d tir(s), precision %d %%)\n",
+                   s.pseudo, s.score, victoire ? "victoire" : "defaite",
+                   s.nb_tours, s.precision);
+
+            scores_ajouter_fichier(FICHIER_SCORES, s);
+            classement = abr_inserer(classement, s);
+        }
+    }
+    return classement;
 }
 
 void partie_liberer(Partie *p)

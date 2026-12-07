@@ -5,6 +5,7 @@
 #include "grille.h"
 #include "historique.h"
 #include "file_cibles.h"
+#include "scores.h"
 
 /* Etat d'un joueur (aucun pointeur : peut etre ecrit sur disque) */
 typedef struct {
@@ -43,6 +44,10 @@ void tour_ia(Partie *p);
 
 /* Effectue un tir, met a jour les statistiques et ajoute le coup a l'historique. */
 ResultatTir effectuer_tir(Partie *p, int ligne, int colonne);
+
+/* Calcule et enregistre les scores des joueurs humains en fin de partie
+   (fichier texte + insertion dans l'ABR). Retourne la nouvelle racine. */
+NoeudScore *partie_enregistrer_scores(const Partie *p, NoeudScore *classement);
 
 /* Libere toute la memoire dynamique associee a la partie. */
 void partie_liberer(Partie *p);
