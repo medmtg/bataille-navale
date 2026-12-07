@@ -4,6 +4,7 @@
 #include "constantes.h"
 #include "grille.h"
 #include "historique.h"
+#include "file_cibles.h"
 
 /* Etat d'un joueur (aucun pointeur : peut etre ecrit sur disque) */
 typedef struct {
@@ -22,12 +23,13 @@ typedef struct {
     int             joueur_courant; /* 0 ou 1 */
     int             tour;           /* numero du prochain tir (commence a 1) */
     HistoriqueCoup *historique;     /* liste chainee des tirs */
+    FileCibles      file_ia;        /* file FIFO utilisee par l'IA difficile */
 } Partie;
 
-/* Initialise les champs d'une partie a des valeurs propres (historique a NULL). */
+/* Initialise les champs d'une partie a des valeurs propres (historique et file vides). */
 void partie_initialiser(Partie *p);
 
-/* Configure une nouvelle partie (format de grille, pseudos, placement des flottes). */
+/* Configure une nouvelle partie (mode, difficulte, grille, pseudos, placement). */
 void partie_nouvelle(Partie *p);
 
 /* Execute la boucle de jeu. Retourne 1 si la partie est terminee, 0 si quittee. */
@@ -35,6 +37,9 @@ int partie_jouer(Partie *p);
 
 /* Joue le tour d'un joueur humain. Retourne 1 apres un tir, 0 si le joueur quitte. */
 int tour_humain(Partie *p);
+
+/* Joue automatiquement le tour de l'IA. */
+void tour_ia(Partie *p);
 
 /* Effectue un tir, met a jour les statistiques et ajoute le coup a l'historique. */
 ResultatTir effectuer_tir(Partie *p, int ligne, int colonne);

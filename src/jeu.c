@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "jeu.h"
+#include "ia.h"
 #include "utils.h"
 
 /* Affiche l'etat de la flotte adverse sans reveler les navires seulement touches. */
@@ -23,12 +24,17 @@ static void afficher_flotte_adverse(const Grille *g)
     }
 }
 
-/* Demande le placement (manuel ou automatique) de la flotte d'un joueur humain. */
-static void placer_flotte_humain(Joueur *j)
+/* Demande le placement (manuel ou automatique) de la flotte d'un joueur humain.
+   En mode deux joueurs (effacer = 1), efface l'ecran et attend Entree entre les placements. */
+static void placer_flotte_humain(Joueur *j, int effacer)
 {
     int choix;
 
-    effacer_ecran();
+    if (effacer) {
+        effacer_ecran();
+    } else {
+        printf("\n");
+    }
     printf("=== Placement de la flotte de %s ===\n\n", j->pseudo);
     choix = lire_entier("Placement : 1 = manuel, 2 = automatique : ", 1, 2);
     if (choix == 1) {
@@ -38,7 +44,9 @@ static void placer_flotte_humain(Joueur *j)
         printf("\nFlotte placee :\n");
         grille_afficher_proprietaire(&j->grille);
     }
-    attendre_entree();
+    if (effacer) {
+        attendre_entree();
+    }
 }
 
 /* Affiche le bilan de fin de partie (vainqueur, statistiques et grilles finales). */
@@ -67,11 +75,12 @@ static void afficher_bilan_partie(const Partie *p, int gagnant)
 void partie_initialiser(Partie *p)
 {
     memset(p, 0, sizeof(Partie));
-    p->mode = MODE_JOUEUR_VS_JOUEUR;
+    p->mode = MODE_JOUEUR_VS_IA;
     p->difficulte = IA_FACILE;
     p->joueur_courant = 0;
     p->tour = 1;
     p->historique = NULL;
+    file_initialiser(&p->file_ia);
 }
 
 void partie_nouvelle(Partie *p)
@@ -81,19 +90,48 @@ void partie_nouvelle(Partie *p)
 
     partie_initialiser(p);
 
-    printf("\n=== NOUVELLE PARTIE (Joueur vs Joueur) ===\n\n");
+    printf("\n=== NOUVELLE PARTIE ===\n\n");
+    printf("Mode de jeu :\n");
+    printf("  1. Joueur vs IA\n");
+    printf("  2. Joueur vs Joueur\n");
+    p->mode = lire_entier("Votre choix : ", MODE_JOUEUR_VS_IA, MODE_JOUEUR_VS_JOUEUR);
+
+    if (p->mode == MODE_JOUEUR_VS_IA) {
+        printf("\nNiveau de l'IA :\n");
+        printf("  1. Facile (tirs aleatoires)\n");
+        printf("  2. Difficile (chasse et cible)\n");
+        p->difficulte = lire_entier("Votre choix : ", IA_FACILE, IA_DIFFICILE);
+    }
+
+    printf("\n");
     grille_choisir_config(&config);
     printf("\n");
 
-    lire_pseudo("Pseudo du joueur 1 : ", p->joueurs[0].pseudo, TAILLE_PSEUDO);
-    lire_pseudo("Pseudo du joueur 2 : ", p->joueurs[1].pseudo, TAILLE_PSEUDO);
+    if (p->mode == MODE_JOUEUR_VS_IA) {
+        lire_pseudo("Votre pseudo : ", p->joueurs[0].pseudo, TAILLE_PSEUDO);
+        p->joueurs[0].est_ia = 0;
 
-    for (i = 0; i < 2; i++) {
-        p->joueurs[i].est_ia = 0;
-        grille_initialiser(&p->joueurs[i].grille, &config);
-        placer_flotte_humain(&p->joueurs[i]);
+        strcpy(p->joueurs[1].pseudo,
+               (p->difficulte == IA_DIFFICILE) ? "IA_Difficile" : "IA_Facile");
+        p->joueurs[1].est_ia = 1;
+
+        grille_initialiser(&p->joueurs[0].grille, &config);
+        grille_initialiser(&p->joueurs[1].grille, &config);
+
+        placer_flotte_humain(&p->joueurs[0], 0);
+        placement_automatique(&p->joueurs[1].grille);
+        printf("\nL'IA (%s) a place sa flotte.\n", p->joueurs[1].pseudo);
+    } else {
+        lire_pseudo("Pseudo du joueur 1 : ", p->joueurs[0].pseudo, TAILLE_PSEUDO);
+        lire_pseudo("Pseudo du joueur 2 : ", p->joueurs[1].pseudo, TAILLE_PSEUDO);
+
+        for (i = 0; i < 2; i++) {
+            p->joueurs[i].est_ia = 0;
+            grille_initialiser(&p->joueurs[i].grille, &config);
+            placer_flotte_humain(&p->joueurs[i], 1);
+        }
+        effacer_ecran();
     }
-    effacer_ecran();
 }
 
 ResultatTir effectuer_tir(Partie *p, int ligne, int colonne)
@@ -178,6 +216,32 @@ int tour_humain(Partie *p)
     }
 }
 
+void tour_ia(Partie *p)
+{
+    Joueur *ia = &p->joueurs[p->joueur_courant];
+    Joueur *adversaire = &p->joueurs[1 - p->joueur_courant];
+    int ligne, colonne;
+    int num_tir = p->tour;
+    ResultatTir resultat;
+
+    ia_choisir_tir(&adversaire->grille, &p->file_ia, p->difficulte, &ligne, &colonne);
+    resultat = effectuer_tir(p, ligne, colonne);
+    if (p->difficulte == IA_DIFFICILE) {
+        ia_apres_tir(&adversaire->grille, &p->file_ia, ligne, colonne, resultat);
+    }
+
+    printf("\n--- Tour de %s (tir #%d) ---\n", ia->pseudo, num_tir);
+    if (resultat == RESULTAT_MANQUE) {
+        printf("%s tire en %c%d : Manque.\n", ia->pseudo, 'A' + ligne, colonne + 1);
+    } else if (resultat == RESULTAT_TOUCHE) {
+        printf("%s tire en %c%d : Touche !\n", ia->pseudo, 'A' + ligne, colonne + 1);
+    } else {
+        printf("%s tire en %c%d : Touche, coule ! (%s)\n", ia->pseudo,
+               'A' + ligne, colonne + 1,
+               adversaire->grille.flotte[adversaire->grille.id_navire[ligne][colonne]].nom);
+    }
+}
+
 int partie_jouer(Partie *p)
 {
     int courant, adversaire;
@@ -187,16 +251,20 @@ int partie_jouer(Partie *p)
         courant = p->joueur_courant;
         adversaire = 1 - courant;
 
-        if (p->mode == MODE_JOUEUR_VS_JOUEUR) {
-            effacer_ecran();
-            printf("Tour de %s (%s ne doit pas regarder l'ecran).\n",
-                   p->joueurs[courant].pseudo, p->joueurs[adversaire].pseudo);
-            attendre_entree();
-        }
+        if (p->joueurs[courant].est_ia) {
+            tour_ia(p);
+        } else {
+            if (p->mode == MODE_JOUEUR_VS_JOUEUR) {
+                effacer_ecran();
+                printf("Tour de %s (%s ne doit pas regarder l'ecran).\n",
+                       p->joueurs[courant].pseudo, p->joueurs[adversaire].pseudo);
+                attendre_entree();
+            }
 
-        if (!tour_humain(p)) {
-            printf("Partie interrompue.\n");
-            return 0;
+            if (!tour_humain(p)) {
+                printf("Partie interrompue.\n");
+                return 0;
+            }
         }
 
         if (flotte_detruite(&p->joueurs[adversaire].grille)) {
@@ -205,7 +273,9 @@ int partie_jouer(Partie *p)
             return 1;
         }
 
-        attendre_entree();
+        if (p->mode == MODE_JOUEUR_VS_JOUEUR) {
+            attendre_entree();
+        }
         p->joueur_courant = adversaire;
     }
 
@@ -216,4 +286,5 @@ void partie_liberer(Partie *p)
 {
     historique_liberer(p->historique);
     p->historique = NULL;
+    file_vider(&p->file_ia);
 }
