@@ -1,9 +1,25 @@
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include "jeu.h"
 #include "ia.h"
 #include "sauvegarde.h"
 #include "utils.h"
+
+/* Compare deux chaines sans tenir compte de la casse (standard C99).
+   Retourne 1 si elles sont identiques, 0 sinon. */
+static int chaines_egales_sans_casse(const char *a, const char *b)
+{
+    int i = 0;
+
+    while (a[i] != '\0' && b[i] != '\0') {
+        if (tolower((unsigned char) a[i]) != tolower((unsigned char) b[i])) {
+            return 0;
+        }
+        i++;
+    }
+    return a[i] == b[i];
+}
 
 /* Affiche l'etat de la flotte adverse sans reveler les navires seulement touches. */
 static void afficher_flotte_adverse(const Grille *g)
@@ -80,6 +96,7 @@ void partie_initialiser(Partie *p)
     p->difficulte = IA_FACILE;
     p->joueur_courant = 0;
     p->tour = 1;
+    p->slot_sauvegarde = 0;
     p->historique = NULL;
     file_initialiser(&p->file_ia);
 }
@@ -109,7 +126,17 @@ void partie_nouvelle(Partie *p)
     printf("\n");
 
     if (p->mode == MODE_JOUEUR_VS_IA) {
-        lire_pseudo("Votre pseudo : ", p->joueurs[0].pseudo, TAILLE_PSEUDO);
+        int pseudo_valide = 0;
+
+        while (!pseudo_valide) {
+            lire_pseudo("Votre pseudo : ", p->joueurs[0].pseudo, TAILLE_PSEUDO);
+            if (chaines_egales_sans_casse(p->joueurs[0].pseudo, "IA_Facile")
+                    || chaines_egales_sans_casse(p->joueurs[0].pseudo, "IA_Difficile")) {
+                printf("Ce pseudo est reserve a l'IA, choisissez-en un autre.\n");
+            } else {
+                pseudo_valide = 1;
+            }
+        }
         p->joueurs[0].est_ia = 0;
 
         strcpy(p->joueurs[1].pseudo,
@@ -123,8 +150,17 @@ void partie_nouvelle(Partie *p)
         placement_automatique(&p->joueurs[1].grille);
         printf("\nL'IA (%s) a place sa flotte.\n", p->joueurs[1].pseudo);
     } else {
+        int pseudo_valide = 0;
+
         lire_pseudo("Pseudo du joueur 1 : ", p->joueurs[0].pseudo, TAILLE_PSEUDO);
-        lire_pseudo("Pseudo du joueur 2 : ", p->joueurs[1].pseudo, TAILLE_PSEUDO);
+        while (!pseudo_valide) {
+            lire_pseudo("Pseudo du joueur 2 : ", p->joueurs[1].pseudo, TAILLE_PSEUDO);
+            if (chaines_egales_sans_casse(p->joueurs[0].pseudo, p->joueurs[1].pseudo)) {
+                printf("Les deux joueurs doivent avoir des pseudos differents.\n");
+            } else {
+                pseudo_valide = 1;
+            }
+        }
 
         for (i = 0; i < 2; i++) {
             p->joueurs[i].est_ia = 0;
@@ -210,13 +246,25 @@ int tour_humain(Partie *p)
             printf("\n");
             afficher_flotte_adverse(&adversaire->grille);
         } else {
-            if (lire_oui_non("Sauvegarder et quitter la partie (o/n) ? ")) {
-                if (sauvegarder_partie(p, FICHIER_SAUVEGARDE)) {
-                    printf("Partie sauvegardee dans %s.\n", FICHIER_SAUVEGARDE);
-                    return 0;
-                }
-                if (lire_oui_non("Quitter quand meme sans sauvegarder (o/n) ? ")) {
-                    return 0;
+            int emplacement;
+            char chemin[TAILLE_CHEMIN];
+
+            printf("\nEmplacements de sauvegarde :\n");
+            sauvegarde_afficher_emplacements();
+            emplacement = lire_entier("Choisissez un emplacement (1 a 3, 0 pour annuler) : ",
+                                      0, NB_EMPLACEMENTS_SAUVEGARDE);
+            if (emplacement != 0) {
+                sauvegarde_chemin_emplacement(emplacement, chemin, TAILLE_CHEMIN);
+                if (!sauvegarde_existe(chemin)
+                        || lire_oui_non("Cet emplacement est occupe. Ecraser la sauvegarde (o/n) ? ")) {
+                    if (sauvegarder_partie(p, chemin)) {
+                        printf("Partie sauvegardee dans l'emplacement %d (%s).\n",
+                               emplacement, chemin);
+                        return 0;
+                    }
+                    if (lire_oui_non("Quitter quand meme sans sauvegarder (o/n) ? ")) {
+                        return 0;
+                    }
                 }
             }
         }
@@ -275,7 +323,12 @@ int partie_jouer(Partie *p)
 
         if (flotte_detruite(&p->joueurs[adversaire].grille)) {
             afficher_bilan_partie(p, courant);
-            supprimer_sauvegarde(FICHIER_SAUVEGARDE);
+            if (p->slot_sauvegarde >= 1
+                    && p->slot_sauvegarde <= NB_EMPLACEMENTS_SAUVEGARDE) {
+                char chemin[TAILLE_CHEMIN];
+                sauvegarde_chemin_emplacement(p->slot_sauvegarde, chemin, TAILLE_CHEMIN);
+                supprimer_sauvegarde(chemin);
+            }
             attendre_entree();
             return 1;
         }

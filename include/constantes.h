@@ -18,8 +18,10 @@
 #define FORMAT_PERSONNALISE 4       /* choix du joueur   */
 
 /* Fichiers de persistance (chemins relatifs a la racine du projet) */
-#define FICHIER_SAUVEGARDE "data/sauvegarde.dat"
-#define FICHIER_SCORES     "data/scores.txt"
+#define NB_EMPLACEMENTS_SAUVEGARDE 3
+#define MODELE_FICHIER_SAUVEGARDE  "data/sauvegarde_%d.dat"
+#define TAILLE_CHEMIN              64
+#define FICHIER_SCORES             "data/scores.txt"
 
 /* Modes de jeu et niveaux de l'IA */
 #define MODE_JOUEUR_VS_IA      1

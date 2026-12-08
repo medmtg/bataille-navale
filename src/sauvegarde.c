@@ -77,6 +77,11 @@ static int coup_est_valide(const Coup *coup, int nb_lignes, int nb_colonnes)
     return 1;
 }
 
+void sauvegarde_chemin_emplacement(int emplacement, char *chemin, int taille)
+{
+    snprintf(chemin, (size_t) taille, MODELE_FICHIER_SAUVEGARDE, emplacement);
+}
+
 int sauvegarde_existe(const char *chemin)
 {
     FILE *f = fopen(chemin, "rb");
@@ -151,7 +156,9 @@ int sauvegarder_partie(const Partie *p, const char *chemin)
     return 1;
 }
 
-int charger_partie(Partie *p, const char *chemin)
+/* Charge une partie en verifiant l'integrite complete du fichier.
+   Si silencieux vaut 1, n'affiche aucun message d'erreur (utile pour le resume). */
+static int charger_partie_interne(Partie *p, const char *chemin, int silencieux)
 {
     char signature[4];
     int version, nb_coups, nb_cibles;
@@ -163,7 +170,9 @@ int charger_partie(Partie *p, const char *chemin)
 
     f = fopen(chemin, "rb");
     if (f == NULL) {
-        printf("Aucune partie sauvegardee trouvee.\n");
+        if (!silencieux) {
+            printf("Aucune partie sauvegardee trouvee.\n");
+        }
         return 0;
     }
 
@@ -178,7 +187,9 @@ int charger_partie(Partie *p, const char *chemin)
             || fread(p->joueurs, sizeof(Joueur), 2, f) != 2
             || fread(&nb_coups, sizeof(int), 1, f) != 1) {
         fclose(f);
-        printf("Sauvegarde corrompue ou incompatible.\n");
+        if (!silencieux) {
+            printf("Sauvegarde corrompue ou incompatible.\n");
+        }
         return 0;
     }
 
@@ -205,7 +216,9 @@ int charger_partie(Partie *p, const char *chemin)
             || flotte_detruite(&p->joueurs[1].grille)
             || nb_coups < 0 || nb_coups > MAX_COUPS) {
         fclose(f);
-        printf("Sauvegarde corrompue ou incompatible.\n");
+        if (!silencieux) {
+            printf("Sauvegarde corrompue ou incompatible.\n");
+        }
         return 0;
     }
 
@@ -218,7 +231,9 @@ int charger_partie(Partie *p, const char *chemin)
                 || !coup_est_valide(&coup, nb_lignes, nb_colonnes)) {
             partie_liberer(p);
             fclose(f);
-            printf("Sauvegarde corrompue (historique invalide).\n");
+            if (!silencieux) {
+                printf("Sauvegarde corrompue (historique invalide).\n");
+            }
             return 0;
         }
         p->historique = historique_ajouter_fin(p->historique, coup);
@@ -234,7 +249,9 @@ int charger_partie(Partie *p, const char *chemin)
             || nb_cibles < 0 || nb_cibles > nb_lignes * nb_colonnes) {
         partie_liberer(p);
         fclose(f);
-        printf("Sauvegarde corrompue (file de cibles invalide).\n");
+        if (!silencieux) {
+            printf("Sauvegarde corrompue (file de cibles invalide).\n");
+        }
         return 0;
     }
 
@@ -246,13 +263,45 @@ int charger_partie(Partie *p, const char *chemin)
                 || !file_enfiler(&p->file_ia, l, c)) {
             partie_liberer(p);
             fclose(f);
-            printf("Sauvegarde corrompue (cible invalide).\n");
+            if (!silencieux) {
+                printf("Sauvegarde corrompue (cible invalide).\n");
+            }
             return 0;
         }
     }
 
     fclose(f);
     return 1;
+}
+
+int charger_partie(Partie *p, const char *chemin)
+{
+    return charger_partie_interne(p, chemin, 0);
+}
+
+void sauvegarde_afficher_emplacements(void)
+{
+    int slot;
+    char chemin[TAILLE_CHEMIN];
+    Partie tmp;
+
+    for (slot = 1; slot <= NB_EMPLACEMENTS_SAUVEGARDE; slot++) {
+        sauvegarde_chemin_emplacement(slot, chemin, TAILLE_CHEMIN);
+        if (!sauvegarde_existe(chemin)) {
+            printf("  Emplacement %d : Vide\n", slot);
+        } else if (charger_partie_interne(&tmp, chemin, 1)) {
+            printf("  Emplacement %d : %s vs %s - %dx%d - tir #%d\n",
+                   slot,
+                   tmp.joueurs[0].pseudo,
+                   tmp.joueurs[1].pseudo,
+                   tmp.joueurs[0].grille.nb_lignes,
+                   tmp.joueurs[0].grille.nb_colonnes,
+                   tmp.tour);
+            partie_liberer(&tmp);
+        } else {
+            printf("  Emplacement %d : Corrompue\n", slot);
+        }
+    }
 }
 
 void supprimer_sauvegarde(const char *chemin)

@@ -3,6 +3,12 @@
 
 #include "jeu.h"
 
+/* Construit le chemin d'un emplacement (1..NB_EMPLACEMENTS_SAUVEGARDE). */
+void sauvegarde_chemin_emplacement(int emplacement, char *chemin, int taille);
+
+/* Affiche l'etat des 3 emplacements (Vide, Corrompue ou resume de la partie). */
+void sauvegarde_afficher_emplacements(void);
+
 /* Retourne 1 si le fichier de sauvegarde existe et peut etre ouvert, 0 sinon. */
 int sauvegarde_existe(const char *chemin);
 

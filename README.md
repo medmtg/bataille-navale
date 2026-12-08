@@ -1,6 +1,6 @@
 # Bataille Navale Stratégique (Langage C)
 
-Projet de Programmation C (Semestre 1, ENSI) implémentant un jeu complet de Bataille Navale en console, en C99 standard, sans aucune bibliothèque externe ni variable globale.
+Projet de Programmation C (Semestre 1, ENSI) implémentant un jeu complet de Bataille Navale en console, en C99 standard.
 
 ## 1. Fonctionnalités
 
@@ -10,7 +10,7 @@ Projet de Programmation C (Semestre 1, ENSI) implémentant un jeu complet de Bat
 - **Gestion des tirs** : coordonnées saisies au format `B3` (lettre de ligne suivie du numéro de colonne), contrôle strict de toutes les saisies via `fgets` et vidage du tampon, blocage des tirs en double, détection des états *Manqué*, *Touché* et *Coulé*.
 - **Modes de jeu** : **Joueur vs IA** et **Joueur vs Joueur** (avec masquage de l'écran entre les tours).
 - **Suivi en temps réel** : consultation à tout moment de sa grille, de l'état détaillé de sa flotte, de l'état des navires adverses coulés et de l'historique complet des tirs.
-- **Sauvegarde et reprise** : enregistrement d'une partie en cours dans `data/sauvegarde.dat` et reprise ultérieure, avec suppression automatique de la sauvegarde dès qu'une partie se termine normalement.
+- **Sauvegarde et reprise multi-emplacements** : gestion de 3 emplacements indépendants (`data/sauvegarde_1.dat` à `data/sauvegarde_3.dat`) avec aperçu de chaque emplacement, confirmation avant écrasement et suppression automatique uniquement de l'emplacement repris lorsqu'une partie se termine normalement.
 
 ### Modules complémentaires
 - **IA tactique à deux niveaux** :
@@ -30,7 +30,7 @@ bataille-navale/
 │   ├── file_cibles.h    # File FIFO (FileCibles)
 │   ├── ia.h             # IA Facile et Difficile
 │   ├── jeu.h            # Joueur, Partie : boucle de jeu et tours
-│   ├── sauvegarde.h     # Persistance binaire (data/sauvegarde.dat)
+│   ├── sauvegarde.h     # Persistance binaire (3 emplacements data/sauvegarde_1..3.dat)
 │   └── scores.h         # Arbre Binaire de Recherche (NoeudScore) et scores.txt
 ├── src/
 │   ├── main.c           # Menu principal et cycle de vie du classement
@@ -43,7 +43,7 @@ bataille-navale/
 │   ├── sauvegarde.c
 │   └── scores.c
 ├── data/
-│   ├── sauvegarde.dat   # Exemple de partie en cours (Joueur vs IA Difficile, 6x6)
+│   ├── sauvegarde_1.dat # Exemple de partie en cours (emplacement 1 : Solo vs IA Difficile, 6x6)
 │   └── scores.txt       # Exemple de scores pré-remplis pour tester le classement
 ├── Makefile
 └── README.md
@@ -71,8 +71,10 @@ Toutes les bibliothèques utilisées appartiennent strictement au standard C99 :
 ### Règle de sérialisation (aucun pointeur sur disque)
 Les structures contenant des pointeurs (`Partie`, `HistoriqueCoup`, `CelluleFile`, `FileCibles`, `NoeudScore`) ne sont **jamais** écrites directement sur disque. Seules les structures purement composées de valeurs (`Navire`, `Grille`, `Joueur`, `Coup`, `Score`) sont sérialisées ; les structures dynamiques sont intégralement reconstruites avec `malloc` lors du chargement.
 
-### Format binaire : `data/sauvegarde.dat`
-Écrit dans cet ordre précis :
+### Format binaire : 3 emplacements (`data/sauvegarde_1.dat` à `data/sauvegarde_3.dat`)
+Le jeu gère 3 emplacements de sauvegarde indépendants. Lors d'une sauvegarde ou d'une reprise, un résumé de chaque emplacement est affiché (`Vide`, `Corrompue` ou `pseudo1 vs pseudo2 - LxC - tir #N`), avec demande de confirmation avant d'écraser un emplacement déjà occupé. Lorsqu'une partie se termine normalement, **seul l'emplacement depuis lequel elle a été reprise** est supprimé ; terminer une nouvelle partie ne supprime aucune sauvegarde existante.
+
+Chaque fichier d'emplacement est écrit dans cet ordre précis :
 1. Signature magique `"BNAV"` (`char[4]`) et numéro de version (`int`, valeur `1`).
 2. Métadonnées scalaires : `mode`, `difficulte`, `joueur_courant`, `tour`.
 3. Tableau `joueurs[2]` (`Joueur` et sa `Grille` à tableaux bornés, sans aucun pointeur).
@@ -99,11 +101,11 @@ où `précision` est le pourcentage entier de tirs réussis (`nb_touches * 100 /
 ### Données d'exemple incluses
 Le dossier `data/` contient déjà :
 - `data/scores.txt` : 6 scores réalistes non triés pour tester immédiatement les options *Classement* et *Meilleur score*.
-- `data/sauvegarde.dat` : une partie en cours (*Mohamed* contre *IA_Difficile* sur grille Rapide 6x6, 8 tirs dans l'historique et 4 cibles actives dans la file FIFO) pour tester immédiatement l'option *Reprendre la partie sauvegardée*.
+- `data/sauvegarde_1.dat` : une partie en cours (*Mohamed* contre *IA_Difficile* sur grille Rapide 6x6, 8 tirs dans l'historique et 4 cibles actives dans la file FIFO) placée dans l'emplacement 1 (les emplacements 2 et 3 étant vides) pour tester immédiatement l'option *Reprendre une partie sauvegardée*.
 
 ## 5. Compilation et exécution
 
-L'exécutable doit être lancé **depuis la racine du projet** afin que les chemins relatifs `data/sauvegarde.dat` et `data/scores.txt` soient trouvés.
+L'exécutable doit être lancé **depuis la racine du projet** afin que les chemins relatifs `data/sauvegarde_1..3.dat` et `data/scores.txt` soient trouvés.
 
 ### Sous Windows (MinGW / MSYS2)
 ```powershell
@@ -128,4 +130,4 @@ gcc -Wall -Wextra -std=c99 -Iinclude src/*.c -o bataille_navale
 
 ## 6. Choix techniques et limites connues
 - **Affichage console sans accents** : les messages de l'interface console sont volontairement écrits sans caractères accentués afin d'éviter les problèmes d'encodage UTF-8 dans l'invite de commandes Windows par défaut.
-- **Portabilité du fichier binaire** : `data/sauvegarde.dat` sérialise directement la structure `Joueur` via `fwrite` ; une sauvegarde est donc prévue pour être relue par le même compilateur et la même architecture (endianness et alignement identiques).
+- **Portabilité du fichier binaire** : les fichiers `data/sauvegarde_1.dat` à `data/sauvegarde_3.dat` sérialisent directement la structure `Joueur` via `fwrite` ; une sauvegarde est donc prévue pour être relue par le même compilateur et la même architecture (endianness et alignement identiques).

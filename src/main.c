@@ -19,7 +19,7 @@ int main(void)
     while (choix != 5) {
         printf("\n===== BATAILLE NAVALE =====\n");
         printf("1. Nouvelle partie\n");
-        printf("2. Reprendre la partie sauvegardee\n");
+        printf("2. Reprendre une partie sauvegardee\n");
         printf("3. Classement\n");
         printf("4. Meilleur score\n");
         printf("5. Quitter\n");
@@ -32,12 +32,35 @@ int main(void)
             }
             partie_liberer(&partie);
         } else if (choix == 2) {
-            if (charger_partie(&partie, FICHIER_SAUVEGARDE)) {
-                printf("\nPartie chargee avec succes !\n");
-                if (partie_jouer(&partie)) {
-                    classement = partie_enregistrer_scores(&partie, classement);
+            int i, au_moins_une = 0, emplacement;
+            char chemin[TAILLE_CHEMIN];
+
+            printf("\nEmplacements de sauvegarde :\n");
+            sauvegarde_afficher_emplacements();
+
+            for (i = 1; i <= NB_EMPLACEMENTS_SAUVEGARDE; i++) {
+                sauvegarde_chemin_emplacement(i, chemin, TAILLE_CHEMIN);
+                if (sauvegarde_existe(chemin)) {
+                    au_moins_une = 1;
                 }
-                partie_liberer(&partie);
+            }
+
+            if (!au_moins_une) {
+                printf("Aucune partie sauvegardee disponible.\n");
+            } else {
+                emplacement = lire_entier("Emplacement a charger (1 a 3, 0 pour annuler) : ",
+                                          0, NB_EMPLACEMENTS_SAUVEGARDE);
+                if (emplacement != 0) {
+                    sauvegarde_chemin_emplacement(emplacement, chemin, TAILLE_CHEMIN);
+                    if (charger_partie(&partie, chemin)) {
+                        partie.slot_sauvegarde = emplacement;
+                        printf("\nPartie chargee depuis l'emplacement %d !\n", emplacement);
+                        if (partie_jouer(&partie)) {
+                            classement = partie_enregistrer_scores(&partie, classement);
+                        }
+                        partie_liberer(&partie);
+                    }
+                }
             }
         } else if (choix == 3) {
             scores_afficher_classement(classement);

@@ -21,10 +21,11 @@ typedef struct {
     Joueur          joueurs[2];
     int             mode;           /* MODE_JOUEUR_VS_IA ou MODE_JOUEUR_VS_JOUEUR */
     int             difficulte;     /* IA_FACILE ou IA_DIFFICILE */
-    int             joueur_courant; /* 0 ou 1 */
-    int             tour;           /* numero du prochain tir (commence a 1) */
-    HistoriqueCoup *historique;     /* liste chainee des tirs */
-    FileCibles      file_ia;        /* file FIFO utilisee par l'IA difficile */
+    int             joueur_courant;  /* 0 ou 1 */
+    int             tour;            /* numero du prochain tir (commence a 1) */
+    int             slot_sauvegarde; /* 0 = nouvelle partie, 1..3 = emplacement charge */
+    HistoriqueCoup *historique;      /* liste chainee des tirs */
+    FileCibles      file_ia;         /* file FIFO utilisee par l'IA difficile */
 } Partie;
 
 /* Initialise les champs d'une partie a des valeurs propres (historique et file vides). */
